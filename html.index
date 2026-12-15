@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CivicMap - Infrastructure Mapping</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f1f7fc;color:#19334d}
+header{background:#103b60;color:white;padding:20px 6%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+nav a{color:white;text-decoration:none;margin:8px;font-weight:bold}
+.hero{text-align:center;padding:45px 15px;background:#dceeff}
+.hero h1{font-size:35px;color:#103b60}
+button{background:#1479ce;color:white;border:0;padding:12px 18px;border-radius:7px;cursor:pointer;font-weight:bold}
+button:hover{background:#095a9c}
+.container{max-width:1100px;margin:30px auto;padding:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.card{background:white;padding:22px;border-radius:12px;box-shadow:0 3px 15px #0001}
+input,select,textarea{width:100%;padding:12px;margin:8px 0 15px;border:1px solid #bbcddd;border-radius:6px}
+textarea{height:90px}
+#map{height:380px;border-radius:10px}
+.report{background:white;padding:16px;margin:12px 0;border-radius:9px;border-left:5px solid #1479ce}
+small{color:#526b80}
+.stats{display:flex;justify-content:center;gap:30px;flex-wrap:wrap;padding:20px}
+footer{text-align:center;background:#103b60;color:white;padding:20px;margin-top:35px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}header{gap:15px}nav a{display:inline-block}}
+</style>
+</head>
+<body>
+
+<header>
+<h2>🌐 CivicMap</h2>
+<nav>
+<a href="#home">Home</a>
+<a href="#report">Report</a>
+<a href="#mapsection">Map</a>
+<a href="#dashboard">Dashboard</a>
+</nav>
+</header>
+
+<section class="hero" id="home">
+<h1>Public Infrastructure Problem Mapping</h1>
+<p>Report public problems. Locate them on the map. Improve your community.</p>
+<a href="#report"><button>Report a Problem</button></a>
+</section>
+
+<div class="stats">
+<div><h2 id="total">0</h2>Total Reports</div>
+<div><h2 id="pending">0</h2>Pending</div>
+<div><h2 id="resolved">0</h2>Resolved</div>
+</div>
+
+<main class="container">
+<div class="grid">
+
+<section class="card" id="report">
+<h2>📝 Report a Problem</h2>
+<form id="reportForm">
+<label>Problem Title</label>
+<input id="title" required placeholder="Example: Road damage">
+
+<label>Category</label>
+<select id="category" required>
+<option value="">Select Category</option>
+<option>Road Damage</option>
+<option>Streetlight Problem</option>
+<option>Garbage Overflow</option>
+<option>Water Leakage</option>
+<option>Drainage Problem</option>
+<option>Other</option>
+</select>
+
+<label>Description</label>
+<textarea id="description" required placeholder="Explain the problem"></textarea>
+
+<label>Location</label>
+<input id="location" required placeholder="Enter area or street">
+
+<label>Coordinates</label>
+<input id="coordinates" readonly placeholder="Select map point or use GPS">
+
+<button type="button" id="gps">📍 Use My Location</button>
+<button type="submit">Submit Report</button>
+</form>
+<p id="message"></p>
+</section>
+
+<section class="card" id="mapsection">
+<h2>📍 Problem Location Map</h2>
+<div id="map"></div>
+<p><small>Click on the map to select the problem location.</small></p>
+</section>
+
+</div>
+
+<section id="dashboard" style="margin-top:35px">
+<h2>📋 Complaint Dashboard</h2>
+<input id="search" placeholder="Search reports..." oninput="displayReports()">
+<select id="filter" onchange="displayReports()">
+<option value="">All Categories</option>
+<option>Road Damage</option>
+<option>Streetlight Problem</option>
+<option>Garbage Overflow</option>
+<option>Water Leakage</option>
+<option>Drainage Problem</option>
+<option>Other</option>
+</select>
+<div id="reports"></div>
+</section>
+</main>
+
+<footer>© 2026 CivicMap | Public Infrastructure Project</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let data = JSON.parse(localStorage.getItem("civicReports") || "[]");
+let selected = null;
+
+const map = L.map('map').setView([13.0827,80.2707],11);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+attribution:'© OpenStreetMap contributors'
+}).addTo(map);
+
+let markers = L.layerGroup().addTo(map);
+
+map.on('click',function(e){
+selected={lat:e.latlng.lat,lng:e.latlng.lng};
+document.getElementById('coordinates').value =
+selected.lat.toFixed(5)+", "+selected.lng.toFixed(5);
+});
+
+document.getElementById('gps').addEventListener('click',function(){
+if(!navigator.geolocation){
+alert("GPS not supported");return;
+}
+navigator.geolocation.getCurrentPosition(function(pos){
+selected={lat:pos.coords.latitude,lng:pos.coords.longitude};
+document.getElementById('coordinates').value =
+selected.lat.toFixed(5)+", "+selected.lng.toFixed(5);
+map.setView([selected.lat,selected.lng],16);
+L.marker([selected.lat,selected.lng]).addTo(map)
+.bindPopup("Your location").openPopup();
+},function(){
+alert("Allow location permission or use the map to select a point.");
+});
+});
+
+document.getElementById('reportForm').addEventListener('submit',function(e){
+e.preventDefault();
+
+let report={
+id:Date.now(),
+title:document.getElementById('title').value.trim(),
+category:document.getElementById('category').value,
+description:document.getElementById('description').value.trim(),
+location:document.getElementById('location').value.trim(),
+coords:selected,
+status:"Pending"
+};
+
+data.unshift(report);
+save();
+this.reset();
+selected=null;
+document.getElementById('message').textContent="✅ Report submitted successfully!";
+});
+
+function save(){
+localStorage.setItem("civicReports",JSON.stringify(data));
+displayReports();
+updateStats();
+showMarkers();
+}
+
+function updateStats(){
+document.getElementById('total').textContent=data.length;
+document.getElementById('pending').textContent=data.filter(x=>x.status==="Pending").length;
+document.getElementById('resolved').textContent=data.filter(x=>x.status==="Resolved").length;
+}
+
+function displayReports(){
+let q=document.getElementById('search').value.toLowerCase();
+let f=document.getElementById('filter').value;
+let list=document.getElementById('reports');
+
+let filtered=data.filter(x=>
+(x.title.toLowerCase().includes(q)||x.location.toLowerCase().includes(q)) &&
+(!f||x.category===f)
+);
+
+if(!filtered.length){
+list.innerHTML="<p>No reports found. Submit a new report!</p>";
+return;
+}
+
+list.innerHTML=filtered.map(x=>`
+<div class="report">
+<h3>${safe(x.title)}</h3>
+<p><b>Category:</b> ${safe(x.category)}</p>
+<p>${safe(x.description)}</p>
+<p>📍 ${safe(x.location)}</p>
+<p><b>Status:</b> ${safe(x.status)}</p>
+<select onchange="changeStatus(${x.id},this.value)">
+<option ${x.status==="Pending"?"selected":""}>Pending</option>
+<option ${x.status==="In Progress"?"selected":""}>In Progress</option>
+<option ${x.status==="Resolved"?"selected":""}>Resolved</option>
+</select>
+<button onclick="viewMap(${x.id})">View on Map</button>
+</div>`).join("");
+}
+
+function changeStatus(id,status){
+let item=data.find(x=>x.id===id);
+if(item){item.status=status;save();}
+}
+
+function showMarkers(){
+markers.clearLayers();
+data.forEach(x=>{
+if(x.coords){
+L.marker([x.coords.lat,x.coords.lng])
+.addTo(markers).bindPopup(safe(x.title));
+}
+});
+}
+
+function viewMap(id){
+let item=data.find(x=>x.id===id);
+if(item && item.coords){
+map.setView([item.coords.lat,item.coords.lng],16);
+markers.eachLayer(marker=>{
+if(marker.getLatLng().lat===item.coords.lat &&
+marker.getLatLng().lng===item.coords.lng){
+marker.openPopup();
+}
+});
+document.getElementById('mapsection').scrollIntoView({behavior:'smooth'});
+}else{
+alert("No map location attached to this report.");
+}
+}
+
+function safe(s){
+return String(s).replace(/[&<>"']/g,c=>({
+'&':'&amp;','<':'&lt;','>':'&gt;',
+'"':'&quot;',"'":'&#39;'
+})[c]);
+}
+
+save();
+setTimeout(()=>map.invalidateSize(),300);
+</script>
+</body>
+</html>
